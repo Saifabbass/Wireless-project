@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IoT Network Simulator</title>
+<style>
+    body {
+        margin: 0;
+        background-color: #1a1a1a;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+    }
+    .widget-container {
+        background: #121212;
+        border-radius: 16px;
+        border: 1px solid #333;
+        width: 1000px;
+        padding: 24px;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    .dashboard {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid #2a2a2a;
+    }
+    .title {
+        color: #ffffff;
+        font-size: 24px;
+        font-weight: 600;
+        margin: 0;
+    }
+    .stats-container {
+        display: flex;
+        gap: 40px;
+        font-family: monospace;
+    }
+    .stat-box {
+        display: flex;
+        flex-direction: column;
+    }
+    .stat-label {
+        color: #888;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        margin-bottom: 4px;
+    }
+    .stat-value {
+        color: #fff;
+        font-size: 18px;
+        font-weight: bold;
+    }
+    .controls {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 16px;
+        color: #ccc;
+        font-size: 14px;
+    }
+    select {
+        background: #2a2a2a;
+        color: #fff;
+        border: 1px solid #444;
+        padding: 8px 12px;
+        border-radius: 6px;
+        font-size: 14px;
+        cursor: pointer;
+        outline: none;
+    }
+    select:focus {
+        border-color: #66b3ff;
+    }
+    canvas {
+        background: #080808;
+        border-radius: 12px;
+        border: 1px solid #222;
+        display: block;
+        width: 100%;
+    }
+</style>
+</head>
+<body>
+
+<div class="widget-container">
+    <div class="dashboard">
+        <h2 class="title">IoT Network Simulator</h2>
+        <div class="stats-container">
+            <div class="stat-box">
+                <span class="stat-label">Protocol</span>
+                <span class="stat-value" id="val-protocol">Direct Link</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">Active Transmissions</span>
+                <span class="stat-value" id="val-transmissions">40</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">Network Congestion</span>
+                <span class="stat-value" id="val-congestion" style="color: #ff6b6b;">Critical</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <label for="mode-select">Mode:</label>
+        <select id="mode-select">
+            <option value="unclustered">Unclustered (Direct to Base)</option>
+            <option value="clustered">Clustered (IMIMO-5G BEE)</option>
+        </select>
+        <span id="active-streams-text" style="margin-left: 10px; color: #888;">| Active Streams: 40</span>
+    </div>
+
+    <canvas id="simCanvas" width="950" height="500"></canvas>
+</div>
+
+<script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // UI Elements
+    const modeSelect = document.getElementById('mode-select');
+    const valProtocol = document.getElementById('val-protocol');
+    const valTransmissions = document.getElementById('val-transmissions');
+    const valCongestion = document.getElementById('val-congestion');
+    const activeStreamsText = document.getElementById('active-streams-text');
+
+    let mode = 'unclustered'; // 'unclustered' or 'clustered'
+    let particles = [];
+    
+    // Top-down radial layout parameters
+    const bs = { x: canvas.width / 2, y: 60, radius: 25 };
+    const nodes = [];
+    const clusters = [
+        { cx: 200, cy: 380, color: '#4facfe' },
+        { cx: 400, cy: 420, color: '#4facfe' },
+        { cx: 600, cy: 420, color: '#4facfe' },
+        { cx: 800, cy: 380, color: '#4facfe' }
+    ];
+
+    // Generate 40 nodes grouped radially
+    clusters.forEach((cluster, cIndex) => {
+        // 1 Cluster Head per group
+        cluster.ch = { x: cluster.cx, y: cluster.cy - 50 };
+        
+        // 10 members per cluster
+        for(let i = 0; i < 10; i++) {
+            let angle = Math.random() * Math.PI + 0.2; // Spread downward
+            let dist = Math.random() * 60 + 30;
+            nodes.push({
+                x: cluster.cx + Math.cos(angle) * dist,
+                y: cluster.cy + Math.sin(angle) * dist,
+                chIndex: cIndex
+            });
+        }
+    });
+
+    class Particle {
+        constructor(startX, startY, endX, endY, color, speed, size = 2) {
+            this.x = startX;
+            this.y = startY;
+            this.targetX = endX;
+            this.targetY = endY;
+            this.color = color;
+            this.speed = speed;
+            this.size = size;
+            this.progress = 0;
+        }
+        update() {
+            this.progress += this.speed;
+            this.x += (this.targetX - this.x) * this.speed;
+            this.y += (this.targetY - this.y) * this.speed;
+            if (this.progress >= 1) this.progress = 1;
+        }
+        draw() {
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+            ctx.fillStyle = this.color;
+            ctx.fill();
+            // Glow effect
+            ctx.shadowBlur = 8;
+            ctx.shadowColor = this.color;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    function spawnTraffic() {
+        if (mode === 'unclustered') {
+            // Chaos: Every node direct to BS
+            if(Math.random() < 0.6) {
+                let n = nodes[Math.floor(Math.random() * nodes.length)];
+                particles.push(new Particle(n.x, n.y, bs.x, bs.y, '#ff6b6b', 0.015, 2.5));
+            }
+        } else {
+            // Organized: Nodes to CH, CH to BS (MIMO bursts)
+            if(Math.random() < 0.3) {
+                let n = nodes[Math.floor(Math.random() * nodes.length)];
+                let ch = clusters[n.chIndex].ch;
+                particles.push(new Particle(n.x, n.y, ch.x, ch.y, '#ffffff', 0.04, 1.5));
+            }
+            if(Math.random() < 0.15) {
+                let c = clusters[Math.floor(Math.random() * clusters.length)];
+                // Simulate MIMO with thicker/multiple particles
+                particles.push(new Particle(c.ch.x, c.ch.y, bs.x, bs.y, '#00f2fe', 0.02, 3.5));
+                particles.push(new Particle(c.ch.x - 4, c.ch.y, bs.x - 2, bs.y, '#00f2fe', 0.02, 2));
+                particles.push(new Particle(c.ch.x + 4, c.ch.y, bs.x + 2, bs.y, '#00f2fe', 0.02, 2));
+            }
+        }
+    }
+
+    function drawNetwork() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw connections
+        ctx.lineWidth = 1;
+        if (mode === 'unclustered') {
+            ctx.strokeStyle = 'rgba(255, 107, 107, 0.15)';
+            nodes.forEach(n => {
+                ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(bs.x, bs.y); ctx.stroke();
+            });
+        } else {
+            // Nodes to CH
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            nodes.forEach(n => {
+                let ch = clusters[n.chIndex].ch;
+                ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(ch.x, ch.y); ctx.stroke();
+            });
+            // CH to BS
+            ctx.strokeStyle = 'rgba(0, 242, 254, 0.3)';
+            ctx.lineWidth = 2;
+            clusters.forEach(c => {
+                ctx.beginPath(); ctx.moveTo(c.ch.x, c.ch.y); ctx.lineTo(bs.x, bs.y); ctx.stroke();
+            });
+        }
+
+        // Draw Base Station
+        ctx.beginPath();
+        ctx.arc(bs.x, bs.y, bs.radius, 0, Math.PI * 2);
+        ctx.fillStyle = mode === 'unclustered' ? '#ff6b6b' : '#00f2fe';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        
+        ctx.fillStyle = '#000';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('BASE', bs.x, bs.y - 6);
+        ctx.fillText('STATION', bs.x, bs.y + 8);
+
+        // Draw Nodes & CHs
+        nodes.forEach(n => {
+            ctx.beginPath();
+            ctx.arc(n.x, n.y, 4, 0, Math.PI * 2);
+            ctx.fillStyle = mode === 'unclustered' ? '#ff8787' : '#555';
+            ctx.fill();
+        });
+
+        if (mode === 'clustered') {
+            clusters.forEach(c => {
+                ctx.beginPath();
+                ctx.arc(c.ch.x, c.ch.y, 8, 0, Math.PI * 2);
+                ctx.fillStyle = '#00f2fe';
+                ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            });
+        }
+
+        // Update & Draw Particles
+        spawnTraffic();
+        for (let i = particles.length - 1; i >= 0; i--) {
+            particles[i].update();
+            particles[i].draw();
+            if (particles[i].progress >= 1) {
+                particles.splice(i, 1);
+            }
+        }
+
+        requestAnimationFrame(drawNetwork);
+    }
+
+    // Handle UI Toggles
+    modeSelect.addEventListener('change', (e) => {
+        mode = e.target.value;
+        particles = []; // Clear current traffic
+        
+        if (mode === 'unclustered') {
+            valProtocol.innerText = 'Direct Link';
+            valTransmissions.innerText = '40';
+            valCongestion.innerText = 'Critical';
+            valCongestion.style.color = '#ff6b6b';
+            activeStreamsText.innerText = '| Active Streams: 40';
+        } else {
+            valProtocol.innerText = 'IMIMO-5G BEE';
+            valTransmissions.innerText = '4 (Aggregated)';
+            valCongestion.innerText = 'Optimal';
+            valCongestion.style.color = '#4facfe';
+            activeStreamsText.innerText = '| Active Streams: 4 (MIMO)';
+        }
+    });
+
+    // Start Simulation
+    drawNetwork();
+</script>
+
+</body>
+</html>

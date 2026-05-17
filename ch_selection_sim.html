@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CH Selection Simulation</title>
+<style>
+body { margin:0; background:#0d1117; font-family:'Segoe UI',sans-serif; display:flex; justify-content:center; align-items:center; min-height:100vh; }
+.container { background:#161b22; border-radius:16px; border:1px solid #30363d; width:960px; padding:24px; }
+.header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
+h2 { color:#58a6ff; margin:0; font-size:22px; }
+.legend { display:flex; gap:16px; font-size:13px; color:#8b949e; }
+.legend span { display:flex; align-items:center; gap:5px; }
+.dot { width:10px; height:10px; border-radius:50%; display:inline-block; }
+.controls { display:flex; gap:12px; margin-bottom:12px; align-items:center; }
+button { background:#238636; color:#fff; border:none; padding:8px 18px; border-radius:6px; cursor:pointer; font-size:14px; font-weight:600; }
+button:hover { background:#2ea043; }
+button.reset { background:#da3633; }
+button.reset:hover { background:#f85149; }
+.info { color:#8b949e; font-size:13px; flex:1; text-align:right; }
+canvas { background:#0d1117; border-radius:10px; border:1px solid #21262d; display:block; width:100%; }
+.phase-label { color:#f0883e; font-size:16px; font-weight:600; margin-bottom:8px; min-height:24px; }
+.stats-row { display:flex; gap:24px; margin-top:12px; }
+.stat { background:#21262d; border-radius:8px; padding:10px 16px; flex:1; text-align:center; }
+.stat .val { color:#58a6ff; font-size:20px; font-weight:700; }
+.stat .lbl { color:#8b949e; font-size:11px; text-transform:uppercase; letter-spacing:1px; margin-top:2px; }
+</style>
+</head>
+<body>
+<div class="container">
+<div class="header">
+<h2>Cluster Head Selection Simulation</h2>
+<div class="legend">
+<span><span class="dot" style="background:#8b949e"></span> Sensor Node</span>
+<span><span class="dot" style="background:#f0883e"></span> Candidate CH</span>
+<span><span class="dot" style="background:#3fb950"></span> Elected CH</span>
+<span><span class="dot" style="background:#f778ba;width:14px;height:14px;border-radius:3px"></span> Base Station</span>
+</div>
+</div>
+<div class="phase-label" id="phase">Click "Run Selection" to begin the CH election process</div>
+<div class="controls">
+<button onclick="runSelection()">▶ Run Selection</button>
+<button class="reset" onclick="resetSim()">↻ Reset</button>
+<div class="info" id="stepInfo">Step-by-step visualization of the IMIMO-5G BEE CH election algorithm</div>
+</div>
+<canvas id="c" width="960" height="440"></canvas>
+<div class="stats-row">
+<div class="stat"><div class="val" id="s1">200</div><div class="lbl">Total Nodes</div></div>
+<div class="stat"><div class="val" id="s2">—</div><div class="lbl">Clusters Formed</div></div>
+<div class="stat"><div class="val" id="s3">—</div><div class="lbl">Avg Residual Energy</div></div>
+<div class="stat"><div class="val" id="s4">—</div><div class="lbl">Selection Phase</div></div>
+</div>
+</div>
+<script>
+const cv=document.getElementById('c'),cx=cv.getContext('2d');
+const W=960,H=440;
+const BS={x:W/2,y:30};
+let nodes=[],clusters=[],phase=0,animFrame=null,running=false;
+
+function init(){
+ nodes=[];clusters=[];phase=0;running=false;
+ if(animFrame)cancelAnimationFrame(animFrame);
+ for(let i=0;i<200;i++){
+  nodes.push({
+   x:40+Math.random()*(W-80),
+   y:80+Math.random()*(H-120),
+   energy:0.5+Math.random()*1.5,
+   maxEnergy:2,
+   cr:0,
+   isCH:false,
+   isCandidate:false,
+   cluster:-1,
+   alpha:1
+  });
+ }
+ document.getElementById('s2').textContent='—';
+ document.getElementById('s3').textContent='—';
+ document.getElementById('s4').textContent='Idle';
+ document.getElementById('phase').textContent='Click "Run Selection" to begin the CH election process';
+ document.getElementById('stepInfo').textContent='Step-by-step visualization of the IMIMO-5G BEE CH election algorithm';
+ draw();
+}
+
+function dist(a,b){return Math.sqrt((a.x-b.x)**2+(a.y-b.y)**2);}
+
+function draw(){
+ cx.clearRect(0,0,W,H);
+ // Draw cluster regions
+ clusters.forEach((cl,ci)=>{
+  cx.beginPath();
+  cx.arc(cl.ch.x,cl.ch.y,cl.radius||60,0,Math.PI*2);
+  cx.fillStyle=`hsla(${ci*60+200},60%,50%,0.06)`;
+  cx.fill();
+  cx.strokeStyle=`hsla(${ci*60+200},60%,50%,0.15)`;
+  cx.lineWidth=1;cx.stroke();
+ });
+ // Draw connections to CH
+ nodes.forEach(n=>{
+  if(n.cluster>=0&&clusters[n.cluster]){
+   let ch=clusters[n.cluster].ch;
+   cx.beginPath();cx.moveTo(n.x,n.y);cx.lineTo(ch.x,ch.y);
+   cx.strokeStyle='rgba(88,166,255,0.08)';cx.lineWidth=0.5;cx.stroke();
+  }
+ });
+ // CH to BS lines
+ clusters.forEach(cl=>{
+  if(cl.ch.isCH){
+   cx.beginPath();cx.moveTo(cl.ch.x,cl.ch.y);cx.lineTo(BS.x,BS.y);
+   cx.strokeStyle='rgba(63,185,80,0.3)';cx.lineWidth=2;cx.setLineDash([4,4]);cx.stroke();cx.setLineDash([]);
+  }
+ });
+ // Draw nodes
+ nodes.forEach(n=>{
+  let r=n.isCH?7:n.isCandidate?5:3;
+  let c=n.isCH?'#3fb950':n.isCandidate?'#f0883e':'#484f58';
+  cx.beginPath();cx.arc(n.x,n.y,r,0,Math.PI*2);
+  cx.fillStyle=c;cx.globalAlpha=n.alpha;cx.fill();cx.globalAlpha=1;
+  if(n.isCH){
+   cx.strokeStyle='#fff';cx.lineWidth=1.5;cx.stroke();
+   // Energy bar
+   cx.fillStyle='#21262d';cx.fillRect(n.x-12,n.y-14,24,4);
+   cx.fillStyle='#3fb950';cx.fillRect(n.x-12,n.y-14,24*(n.energy/n.maxEnergy),4);
+  }
+  if(n.isCandidate&&!n.isCH){
+   cx.strokeStyle='#f0883e';cx.lineWidth=1;cx.stroke();
+  }
+ });
+ // BS
+ cx.beginPath();cx.arc(BS.x,BS.y,16,0,Math.PI*2);
+ cx.fillStyle='#f778ba';cx.fill();cx.strokeStyle='#fff';cx.lineWidth=2;cx.stroke();
+ cx.fillStyle='#000';cx.font='bold 9px sans-serif';cx.textAlign='center';cx.textBaseline='middle';
+ cx.fillText('BS',BS.x,BS.y);
+}
+
+async function runSelection(){
+ if(running)return;running=true;
+ init();await sleep(300);
+
+ // Phase 1: BS broadcasts WELCOME
+ document.getElementById('phase').textContent='Phase 1: BS broadcasts WELCOME message — nodes compute distance';
+ document.getElementById('s4').textContent='1 / 5';
+ for(let n of nodes){n.alpha=0.3;}
+ draw();
+ for(let i=0;i<nodes.length;i+=5){
+  for(let j=i;j<Math.min(i+5,nodes.length);j++) nodes[j].alpha=1;
+  draw();await sleep(15);
+ }
+ await sleep(600);
+
+ // Phase 2: Compute CR
+ document.getElementById('phase').textContent='Phase 2: Each node computes Competition Radius (CR) based on energy & distance to BS';
+ document.getElementById('s4').textContent='2 / 5';
+ let dists=nodes.map(n=>dist(n,BS));
+ let pmax=Math.max(...dists),pmin=Math.min(...dists);
+ nodes.forEach((n,i)=>{
+  let w=1,g=1,cr0=80;
+  n.cr=(1-w*(pmax-dists[i])/(pmax-pmin)-g*(1-n.energy/n.maxEnergy))*cr0;
+  n.cr=Math.max(n.cr,15);
+ });
+ let avgE=nodes.reduce((s,n)=>s+n.energy,0)/nodes.length;
+ document.getElementById('s3').textContent=avgE.toFixed(2)+' J';
+ draw();await sleep(800);
+
+ // Phase 3: Identify candidates (top energy in local radius)
+ document.getElementById('phase').textContent='Phase 3: Nodes with highest energy in their CR become CH candidates (orange)';
+ document.getElementById('s4').textContent='3 / 5';
+ nodes.forEach(n=>{
+  let neighbors=nodes.filter(m=>m!==n&&dist(n,m)<n.cr);
+  if(neighbors.every(m=>n.energy>=m.energy)) n.isCandidate=true;
+ });
+ draw();await sleep(1000);
+
+ // Phase 4: BS selects CHs from candidates
+ document.getElementById('phase').textContent='Phase 4: BS selects final CHs — maximizing energy, minimizing overlap';
+ document.getElementById('s4').textContent='4 / 5';
+ let candidates=nodes.filter(n=>n.isCandidate).sort((a,b)=>b.energy-a.energy);
+ let selectedCHs=[];
+ for(let c of candidates){
+  if(selectedCHs.every(s=>dist(c,s)>50)){
+   c.isCH=true;selectedCHs.push(c);
+   clusters.push({ch:c,radius:c.cr,members:[]});
+   draw();await sleep(100);
+  }
+ }
+ document.getElementById('s2').textContent=clusters.length;
+ await sleep(600);
+
+ // Phase 5: Assign nodes to nearest CH
+ document.getElementById('phase').textContent='Phase 5: Each node joins nearest CH — clusters formed, ready for data transmission';
+ document.getElementById('s4').textContent='5 / 5';
+ nodes.forEach(n=>{
+  if(n.isCH)return;
+  let best=-1,bd=Infinity;
+  clusters.forEach((cl,ci)=>{let d=dist(n,cl.ch);if(d<bd){bd=d;best=ci;}});
+  n.cluster=best;
+  if(best>=0)clusters[best].members.push(n);
+ });
+ draw();
+ document.getElementById('stepInfo').textContent=`${clusters.length} CHs elected from ${nodes.filter(n=>n.isCandidate).length} candidates. Unequal clusters balance energy load.`;
+ running=false;
+}
+
+function resetSim(){running=false;init();}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+init();
+</script>
+</body>
+</html>

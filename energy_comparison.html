@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Energy & Lifetime Comparison</title>
+<style>
+body{margin:0;background:#0d1117;font-family:'Segoe UI',sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;}
+.container{background:#161b22;border-radius:16px;border:1px solid #30363d;width:960px;padding:24px;}
+h2{color:#58a6ff;margin:0 0 6px;font-size:22px;}
+.sub{color:#8b949e;font-size:13px;margin-bottom:16px;}
+.panels{display:flex;gap:16px;margin-bottom:16px;}
+.panel{flex:1;background:#0d1117;border-radius:10px;border:1px solid #21262d;padding:16px;position:relative;}
+.panel h3{margin:0 0 4px;font-size:15px;text-align:center;}
+.panel.before h3{color:#f85149;}
+.panel.after h3{color:#3fb950;}
+.panel .tag{position:absolute;top:8px;right:10px;font-size:10px;padding:2px 8px;border-radius:10px;font-weight:600;}
+.panel.before .tag{background:#f8514922;color:#f85149;}
+.panel.after .tag{background:#3fb95022;color:#3fb950;}
+canvas{display:block;width:100%;border-radius:6px;}
+.controls{display:flex;gap:12px;align-items:center;margin-bottom:12px;}
+button{background:#238636;color:#fff;border:none;padding:8px 18px;border-radius:6px;cursor:pointer;font-size:14px;font-weight:600;}
+button:hover{background:#2ea043;}
+.round-label{color:#8b949e;font-size:14px;flex:1;text-align:center;}
+.round-label span{color:#58a6ff;font-weight:700;font-size:18px;}
+.metrics{display:flex;gap:12px;margin-top:12px;}
+.metric{flex:1;background:#21262d;border-radius:8px;padding:10px;text-align:center;}
+.metric .mv{font-size:18px;font-weight:700;}
+.metric .ml{font-size:10px;color:#8b949e;text-transform:uppercase;letter-spacing:0.5px;margin-top:2px;}
+.before .mv{color:#f85149;}
+.after .mv{color:#3fb950;}
+</style>
+</head>
+<body>
+<div class="container">
+<h2>Before vs. After: Network Energy Over Time</h2>
+<div class="sub">Comparing traditional direct-link routing vs. IMIMO-5G BEE protocol across 1000 rounds</div>
+<div class="controls">
+<button onclick="simulate()">▶ Simulate 1000 Rounds</button>
+<div class="round-label">Round: <span id="roundNum">0</span> / 1000</div>
+</div>
+<div class="panels">
+<div class="panel before">
+<h3>Traditional (LEACH-like)</h3>
+<span class="tag">BEFORE</span>
+<canvas id="c1" width="440" height="280"></canvas>
+</div>
+<div class="panel after">
+<h3>IMIMO-5G BEE Protocol</h3>
+<span class="tag">AFTER</span>
+<canvas id="c2" width="440" height="280"></canvas>
+</div>
+</div>
+<div class="metrics">
+<div class="metric before"><div class="mv" id="m1a">200</div><div class="ml">Alive (Traditional)</div></div>
+<div class="metric before"><div class="mv" id="m1b">100%</div><div class="ml">Energy Left</div></div>
+<div class="metric after"><div class="mv" id="m2a">200</div><div class="ml">Alive (IMIMO-5G BEE)</div></div>
+<div class="metric after"><div class="mv" id="m2b">100%</div><div class="ml">Energy Left</div></div>
+</div>
+</div>
+<script>
+const c1=document.getElementById('c1'),x1=c1.getContext('2d');
+const c2=document.getElementById('c2'),x2=c2.getContext('2d');
+const CW=440,CH=280;
+let nodesA=[],nodesB=[],round=0,simRunning=false;
+
+function initNodes(){
+ nodesA=[];nodesB=[];round=0;
+ for(let i=0;i<200;i++){
+  let x=20+Math.random()*(CW-40),y=20+Math.random()*(CH-40);
+  nodesA.push({x,y,energy:2,alive:true});
+  nodesB.push({x,y,energy:2,alive:true});
+ }
+}
+
+function drawNodes(ctx,nodes,isBEE){
+ ctx.clearRect(0,0,CW,CH);
+ // BS
+ let bx=CW/2,by=15;
+ ctx.beginPath();ctx.arc(bx,by,8,0,Math.PI*2);
+ ctx.fillStyle=isBEE?'#3fb950':'#f85149';ctx.fill();
+ ctx.fillStyle='#fff';ctx.font='bold 7px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillText('BS',bx,by);
+ // Nodes
+ nodes.forEach(n=>{
+  if(!n.alive)return;
+  let ep=n.energy/2;
+  let r=isBEE?'0,200,80':'248,81,73';
+  ctx.beginPath();ctx.arc(n.x,n.y,3,0,Math.PI*2);
+  ctx.fillStyle=`rgba(${r},${Math.max(0.2,ep)})`;
+  ctx.fill();
+ });
+ // Dead nodes as X
+ nodes.forEach(n=>{
+  if(n.alive)return;
+  ctx.strokeStyle='rgba(139,148,158,0.3)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(n.x-2,n.y-2);ctx.lineTo(n.x+2,n.y+2);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(n.x+2,n.y-2);ctx.lineTo(n.x-2,n.y+2);ctx.stroke();
+ });
+}
+
+function stepRound(){
+ round++;
+ // Traditional: heavy uniform drain, random CH, hotspot near BS
+ nodesA.forEach(n=>{
+  if(!n.alive)return;
+  let d=Math.sqrt((n.x-CW/2)**2+(n.y-15)**2);
+  let drain=0.003+0.000008*d*d+Math.random()*0.002; // distance-heavy
+  if(d<80)drain*=1.8; // hotspot near BS
+  n.energy-=drain;
+  if(n.energy<=0){n.energy=0;n.alive=false;}
+ });
+ // BEE: balanced drain, reduced for far nodes (multihop), efficient near BS
+ nodesB.forEach(n=>{
+  if(!n.alive)return;
+  let d=Math.sqrt((n.x-CW/2)**2+(n.y-15)**2);
+  let drain=0.0015+0.000002*d*d+Math.random()*0.001; // 30% less base
+  if(d<80)drain*=0.7; // multihop saves near-BS nodes
+  n.energy-=drain;
+  if(n.energy<=0){n.energy=0;n.alive=false;}
+ });
+}
+
+async function simulate(){
+ if(simRunning)return;simRunning=true;
+ initNodes();
+ drawNodes(x1,nodesA,false);drawNodes(x2,nodesB,true);
+ for(let r=0;r<1000;r++){
+  stepRound();
+  if(r%2===0){
+   drawNodes(x1,nodesA,false);drawNodes(x2,nodesB,true);
+   let aliveA=nodesA.filter(n=>n.alive).length;
+   let aliveB=nodesB.filter(n=>n.alive).length;
+   let eA=nodesA.reduce((s,n)=>s+n.energy,0)/(200*2)*100;
+   let eB=nodesB.reduce((s,n)=>s+n.energy,0)/(200*2)*100;
+   document.getElementById('roundNum').textContent=round;
+   document.getElementById('m1a').textContent=aliveA;
+   document.getElementById('m1b').textContent=Math.max(0,eA).toFixed(1)+'%';
+   document.getElementById('m2a').textContent=aliveB;
+   document.getElementById('m2b').textContent=Math.max(0,eB).toFixed(1)+'%';
+   await new Promise(r=>setTimeout(r,4));
+  }
+ }
+ simRunning=false;
+}
+
+initNodes();drawNodes(x1,nodesA,false);drawNodes(x2,nodesB,true);
+</script>
+</body>
+</html>
