@@ -1,0 +1,19 @@
+pipeline: "wireless-sim CI"
+on: push
+branch: master
+runner:
+  memory: 4GB
+  allocation: predictive
+steps:
+  - name: "Install"
+    image: host
+    commands:
+      - cd wireless-sim && npm ci --no-audit --no-fund
+  - name: "Lint"
+    image: host
+    commands:
+      - cd wireless-sim && npm run lint
+  - name: "Build (Next.js)"
+    image: host
+    commands:
+      - cd wireless-sim && npm run build

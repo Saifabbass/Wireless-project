@@ -370,7 +370,7 @@ export function EnergyComparisonSim() {
                 </table>
               </div>
               <p className="text-[10px] text-neutral-600 mt-2 text-right">
-                Source: Dogra R. et al., "Energy-Efficient Routing Protocol for Next-Generation Application in IoT and WSN,"
+                Source: Dogra R. et al., &quot;Energy-Efficient Routing Protocol for Next-Generation Application in IoT and WSN,&quot;
                 Wireless Commun. &amp; Mobile Comput., vol. 2022, Art. ID 8006751
               </p>
             </div>

@@ -47,7 +47,7 @@ export default function RelayOptimizationSim() {
   const [staticMetrics, setStaticMetrics] = useState({ deadRound: -1, chA_Load: 0, chB_Load: 0 });
   const [dynamicMetrics, setDynamicMetrics] = useState({ deadRound: -1, chA_Load: 0, chB_Load: 0 });
   
-  const animationRef = useRef<number>();
+  const animationRef = useRef<number | undefined>(undefined);
   const frameCount = useRef<number>(0);
   const CW = 440; const CH = 320;
 
@@ -74,8 +74,8 @@ export default function RelayOptimizationSim() {
     const staticNodes = createNetwork();
     const dynamicNodes = createNetwork();
     
-    let staticParticles: Particle[] = [];
-    let dynamicParticles: Particle[] = [];
+    const staticParticles: Particle[] = [];
+    const dynamicParticles: Particle[] = [];
     
     let currentRound = 0;
     let sDead = -1; let dDead = -1;
@@ -144,8 +144,8 @@ export default function RelayOptimizationSim() {
       currentRound += 0.15; // Slow round increments
       
       // --- STATIC LOGIC ---
-      let sA = staticNodes.find(n => n.id === "CH-A")!;
-      let sB = staticNodes.find(n => n.id === "CH-B")!;
+      const sA = staticNodes.find(n => n.id === "CH-A")!;
+      const sB = staticNodes.find(n => n.id === "CH-B")!;
       
       if (sA.energy > 0) sA.energy = Math.max(0, sA.energy - (4 * 0.08)); 
       if (sA.energy === 0 && sDead === -1) { sDead = Math.floor(currentRound); }
@@ -158,9 +158,9 @@ export default function RelayOptimizationSim() {
       }
 
       // --- DYNAMIC LOGIC (True Thermostat - Bug Fixed) ---
-      let dA = dynamicNodes.find(n => n.id === "CH-A")!;
-      let dB = dynamicNodes.find(n => n.id === "CH-B")!;
-      let outs = dynamicNodes.filter(n => n.type === "OUTER");
+      const dA = dynamicNodes.find(n => n.id === "CH-A")!;
+      const dB = dynamicNodes.find(n => n.id === "CH-B")!;
+      const outs = dynamicNodes.filter(n => n.type === "OUTER");
 
       let loadA = 0; let loadB = 0;
       const baseCostA = [0, 10, 20, 30]; 
@@ -168,8 +168,8 @@ export default function RelayOptimizationSim() {
 
       outs.forEach((out, i) => {
           // If a node hits 0 energy, its penalty is Infinity (impossible to route to)
-          let penA = dA.energy > 0 ? (3000 / dA.energy) : Infinity;
-          let penB = dB.energy > 0 ? (3000 / dB.energy) : Infinity;
+          const penA = dA.energy > 0 ? (3000 / dA.energy) : Infinity;
+          const penB = dB.energy > 0 ? (3000 / dB.energy) : Infinity;
           
           if (baseCostA[i] + penA < baseCostB[i] + penB) {
               out.targetId = "CH-A";
@@ -190,7 +190,7 @@ export default function RelayOptimizationSim() {
 
       if (frameCount.current % 6 === 0) {
         outs.forEach(n => {
-           let target = dynamicNodes.find(t => t.id === n.targetId);
+           const target = dynamicNodes.find(t => t.id === n.targetId);
            if (target && target.energy > 0) {
                dynamicParticles.push(new Particle(n.x, n.y, target.x, target.y, "#2dd4bf"));
            }
@@ -227,7 +227,7 @@ export default function RelayOptimizationSim() {
           Multihop Relay Optimization
         </h1>
         <p className="text-neutral-400 text-base">
-          The paper's projection-based relay routes all traffic through the nearest relay CH, creating a fatal bottleneck. Our energy-gradient cost function dynamically reroutes traffic to preserve relay node lifetime.
+          The paper&apos;s projection-based relay routes all traffic through the nearest relay CH, creating a fatal bottleneck. Our energy-gradient cost function dynamically reroutes traffic to preserve relay node lifetime.
         </p>
       </div>
 
@@ -303,7 +303,7 @@ export default function RelayOptimizationSim() {
                   <thead className="bg-white/5 text-xs uppercase tracking-wider text-neutral-500">
                     <tr>
                       <th className="px-6 py-4 font-medium">Aspect</th>
-                      <th className="px-6 py-4 font-medium text-orange-400/80">Paper's Method</th>
+                      <th className="px-6 py-4 font-medium text-orange-400/80">Paper&apos;s Method</th>
                       <th className="px-6 py-4 font-medium text-teal-400/80">Our Enhancement</th>
                     </tr>
                   </thead>
