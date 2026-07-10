@@ -23,7 +23,7 @@ function DecoративPaths({ color = "currentColor", className = "" }: { color
             strokeOpacity={0.05 + p.id * 0.015}
             initial={{ pathLength: 0.3, opacity: 0.4 }}
             animate={{ pathLength: 1, opacity: [0.2, 0.5, 0.2], pathOffset: [0, 1, 0] }}
-            transition={{ duration: 18 + Math.random() * 8, repeat: Infinity, ease: "linear" }}
+            transition={{ duration: 18 + ((p.id * 29) % 80) / 10, repeat: Infinity, ease: "linear" }}
           />
         ))}
       </svg>
@@ -51,6 +51,7 @@ export function IoTNetworkSim() {
   const modeRef = useRef(mode);
   const particlesRef = useRef<Particle[]>([]);
   const animRef = useRef<number>(0);
+  const drawRef = useRef<(() => void) | null>(null);
   const nodesRef = useRef<NodeDef[]>([]);
   const clustersRef = useRef<ClusterDef[]>([]);
   const initialized = useRef(false);
@@ -152,11 +153,12 @@ export function IoTNetworkSim() {
       ctx.fillStyle = p.color; ctx.shadowBlur = 8; ctx.shadowColor = p.color; ctx.fill(); ctx.shadowBlur = 0;
     }
 
-    animRef.current = requestAnimationFrame(draw);
+    animRef.current = requestAnimationFrame(() => drawRef.current?.());
   }, []);
 
   useEffect(() => {
-    animRef.current = requestAnimationFrame(draw);
+    drawRef.current = draw;
+    animRef.current = requestAnimationFrame(() => drawRef.current?.());
     return () => cancelAnimationFrame(animRef.current);
   }, [draw]);
 

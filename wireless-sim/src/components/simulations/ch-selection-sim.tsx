@@ -19,13 +19,15 @@ function DecoPathsSmall({ hue = 200 }: { hue?: number }) {
             strokeOpacity={0.04 + p.id * 0.012}
             initial={{ pathLength: 0.3, opacity: 0.3 }}
             animate={{ pathLength: 1, opacity: [0.15, 0.4, 0.15], pathOffset: [0, 1, 0] }}
-            transition={{ duration: 20 + Math.random() * 10, repeat: Infinity, ease: "linear" }}
+            transition={{ duration: 20 + ((p.id * 37) % 100) / 10, repeat: Infinity, ease: "linear" }}
           />
         ))}
       </svg>
     </div>
   );
 }
+
+function setAllAlpha(ns: { alpha: number }[], a: number) { for (const n of ns) n.alpha = a; }
 
 interface SimNode {
   x: number; y: number; energy: number; maxEnergy: number; cr: number;
@@ -202,7 +204,7 @@ export function CHSelectionSim() {
     drawCanvas();
   }, [drawCanvas]);
 
-  useEffect(() => { init(); }, [init]);
+  useEffect(() => { const t = setTimeout(init, 0); return () => clearTimeout(t); }, [init]);
 
   const runPhase = useCallback(async (phase: number) => {
     const nodes = nodesRef.current;
@@ -213,7 +215,7 @@ export function CHSelectionSim() {
       setPhaseText("Phase 1 — BS broadcasts WELCOME message to all nodes");
       setStepInfo("Nodes power up their receivers and register the broadcast signal from the Base Station.");
       setStats((s) => ({ ...s, phase: "1 / 7" }));
-      for (const n of nodes) n.alpha = 0.15;
+      setAllAlpha(nodes, 0.15);
       drawCanvas();
       for (let i = 0; i < nodes.length; i += 5) {
         for (let j = i; j < Math.min(i + 5, nodes.length); j++) nodes[j].alpha = 1;
